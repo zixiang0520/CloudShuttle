@@ -113,6 +113,54 @@ namespace CloudShuttle
             listLocal.ContextMenuStrip = lm;
         }
 
+        private static bool WinFspInstalled()
+        {
+            return File.Exists(@"C:\Program Files (x86)\WinFsp\bin\winfsp-x64.dll")
+                || File.Exists(@"C:\Program Files\WinFsp\bin\winfsp-x64.dll");
+        }
+
+        private bool EnsureWinFsp()
+        {
+            if (WinFspInstalled()) return true;
+            string msi = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "winfsp-x64.msi");
+            if (!File.Exists(msi))
+            {
+                Log("未装虚拟盘驱动，正在下载 WinFsp…");
+                try
+                {
+                    using (var http = new System.Net.Http.HttpClient())
+                    {
+                        http.DefaultRequestHeaders.Add("User-Agent", "CloudShuttle");
+                        string rel = http.GetStringAsync("https://api.github.com/repos/winfsp/winfsp/releases/latest").GetAwaiter().GetResult();
+                        string url = null;
+                        foreach (var piece in rel.Split(new char[] { (char)44, (char)10 }))
+                        {
+                            if (piece.IndexOf(".msi") < 0 || piece.IndexOf("http") < 0) continue;
+                            int a = piece.IndexOf("http");
+                            int b = piece.IndexOf((char)34, a);
+                            if (b > a) { url = piece.Substring(a, b - a); break; }
+                        }
+                        if (url == null || url.Length == 0) { Log("找不到 WinFsp 安装包"); return false; }
+                        var bytes = http.GetByteArrayAsync(url).GetAwaiter().GetResult();
+                        File.WriteAllBytes(msi, bytes);
+                        Log("下载完成 " + (bytes.Length / 1024 / 1024) + " MB");
+                    }
+                }
+                catch (Exception ex) { Log("下载失败: " + ex.Message); return false; }
+            }
+            Log("安装虚拟盘驱动（会弹一次 UAC，点“是”）…");
+            try
+            {
+                var psi = new ProcessStartInfo("msiexec.exe", "/i \"" + msi + "\" /qn /norestart")
+                {
+                    UseShellExecute = true, Verb = "runas"
+                };
+                using (var p = Process.Start(psi)) { p.WaitForExit(); Log("安装程序退出码 " + p.ExitCode); }
+            }
+            catch (Exception ex) { Log("安装被拒绝或失败: " + ex.Message); return false; }
+            return WinFspInstalled();
+        }
+
         private void PasteRemote()
         {
             if (clipRemote.Count == 0) { Log("剪贴板为空"); return; }
