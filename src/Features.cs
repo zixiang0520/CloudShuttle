@@ -161,6 +161,81 @@ namespace CloudShuttle
             return WinFspInstalled();
         }
 
+        private void SwitchLeft()
+        {
+            if (cboLeft == null || cboLeft.SelectedItem == null) return;
+            string sel = cboLeft.SelectedItem.ToString();
+            leftSource = sel == "本地磁盘" ? "" : sel;
+            leftPath = "";
+            LoadLeft();
+        }
+
+        private string LeftParent(string p)
+        {
+            if (leftSource.Length == 0)
+            {
+                try { var d = Directory.GetParent(p); return d == null ? p : d.FullName; } catch { return p; }
+            }
+            if (p.Length == 0) return "";
+            int i = p.TrimEnd('/').LastIndexOf('/');
+            return i <= 0 ? "" : p.Substring(0, i);
+        }
+
+        private string CurLeftFull()
+        {
+            return leftSource.Length == 0 ? (leftPath.Length == 0 ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : leftPath)
+                                          : leftSource + ":" + leftPath;
+        }
+
+        private async void LoadLeft()
+        {
+            if (leftSource.Length == 0)
+            {
+                txtLeftPath.Text = CurLeftFull();
+                LoadLocal(CurLeftFull());
+                return;
+            }
+            txtLeftPath.Text = CurLeftFull();
+            lblStatus.Text = "加载中 " + CurLeftFull();
+            var items = await Task.Run(() => Rclone.Ls(CurLeftFull()));
+            listLocal.BeginUpdate();
+            listLocal.Items.Clear();
+            foreach (var it in items)
+            {
+                var lvi = new ListViewItem(it.Name);
+                lvi.SubItems.Add(it.IsDir ? "" : SizeText(it.Size));
+                lvi.SubItems.Add(it.ModTime == default(DateTime) ? "" : it.ModTime.ToString("yyyy/MM/dd HH:mm"));
+                lvi.Tag = it;
+                listLocal.Items.Add(lvi);
+            }
+            listLocal.EndUpdate();
+            lblStatus.Text = CurLeftFull() + "  (" + items.Count + " 项)";
+        }
+
+        private void MountAll()
+        {
+            var remotes = new List<string>();
+            foreach (var it in cboRemote.Items) remotes.Add(it.ToString().TrimEnd((char)58));
+            if (remotes.Count == 0) { Log("还没有账号"); return; }
+            if (!EnsureWinFsp()) { Log("驱动装不上，无法批量挂载"); return; }
+            var free = new List<string>();
+            for (char c = (char)68; c <= (char)90; c++)
+            {
+                bool used = false;
+                foreach (var d in DriveInfo.GetDrives()) if (d.Name.StartsWith(c + ":")) { used = true; break; }
+                if (!used) free.Add(c + ":");
+            }
+            int i = 0;
+            foreach (var r in remotes)
+            {
+                if (i >= free.Count) break;
+                string drive = free[i++];
+                Enqueue("挂载 " + drive + " ← " + r + ":", "mount " + Rclone.Quote(r + ":") + " " + Rclone.Quote(drive) + " --vfs-cache-mode writes --dir-cache-time 10s --volname " + Quote1(r), true, true);
+            }
+        }
+
+        private static string Quote1(string s) { return "\"" + s + "\""; }
+
         private void PasteRemote()
         {
             if (clipRemote.Count == 0) { Log("剪贴板为空"); return; }
