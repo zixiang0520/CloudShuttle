@@ -771,6 +771,13 @@ namespace CloudShuttle
             var mf = new MountForm(name, remotePath);
             if (mf.ShowDialog(this) != DialogResult.OK) return;
             var p = mf.Plan;
+            if (p.Mode == "auto")
+            {
+                bool winfsp = File.Exists(@"C:\Program Files (x86)\WinFsp\bin\winfsp-x64.dll")
+                           || File.Exists(@"C:\Program Files\WinFsp\bin\winfsp-x64.dll");
+                p.Mode = winfsp ? "winfsp" : "webdav";
+                Log(winfsp ? "检测到 WinFsp，挂成盘符 " + p.Drive : "未装 WinFsp，用 WebDAV 网络驱动器挂 " + p.Drive);
+            }
             if (p.Mode == "winfsp")
             {
                 string a = "mount " + Rclone.Quote(p.Src) + " " + Rclone.Quote(p.Drive)
@@ -843,29 +850,65 @@ namespace CloudShuttle
             var df = new DriverForm();
             if (df.ShowDialog(this) != DialogResult.OK || df.Selected == null) return;
             var drv = df.Selected;
-            string suggest = drv.Id + DateTime.Now.ToString("HHmm");
-            var cf = new CredForm(drv, suggest);
+
+            // OAuth 且没有必填字段：点一下就弹浏览器，和 Air Explorer 一样
+            if (drv.OAuth && drv.Fields.Count == 0)
+            {
+                string autoName = drv.Id + DateTime.Now.ToString("HHmm");
+                var of0 = new OAuthForm(drv, autoName);
+                if (of0.ShowDialog(this) != DialogResult.OK) return;
+                CreateRemote(drv, autoName, new Dictionary<string, string>(), of0.TokenJson);
+                return;
+            }
+
+            var cf = new CredForm(drv, drv.Id + DateTime.Now.ToString("HHmm"));
             if (cf.ShowDialog(this) != DialogResult.OK) return;
 
             var vals = new Dictionary<string, string>(cf.Values);
+            string token = null;
             if (drv.OAuth)
             {
                 var of = new OAuthForm(drv, cf.RemoteName);
                 if (of.ShowDialog(this) != DialogResult.OK) return;
-                vals["token"] = of.TokenJson;
+                token = of.TokenJson;
             }
-            foreach (var kv in drv.Extra) vals[kv.Key] = kv.Value;
+            CreateRemote(drv, cf.RemoteName, vals, token);
+        }
 
+        private void CreateRemote(Driver drv, string name, Dictionary<string, string> vals, string token)
+        {
+            if (token != null) vals["token"] = token;
+            foreach (var kv in drv.Extra) if (!vals.ContainsKey(kv.Key)) vals[kv.Key] = kv.Value;
+
+            Log(Rclone.Run(BuildCreate(name, drv, vals), 60000).Trim());
+
+            // 企业版账号用 personal 会 401/404，自动换 business 重试一次
+            if (drv.Type == "onedrive" || drv.Type == "drive")
+            {
+                string about = Rclone.Run("about " + name + ":", 30000);
+                if (about.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
+                    && vals.ContainsKey("drive_type") && vals["drive_type"] == "personal")
+                {
+                    Log("个人版接入失败，按企业版重试…");
+                    vals["drive_type"] = "business";
+                    Rclone.Run("config delete " + name, 20000);
+                    Log(Rclone.Run(BuildCreate(name, drv, vals), 60000).Trim());
+                }
+            }
+            InitRemote();
+            if (cboRemote.Items.Count > 0) cboRemote.SelectedIndex = 0;
+        }
+
+        private string BuildCreate(string name, Driver drv, Dictionary<string, string> vals)
+        {
             var sb = new StringBuilder();
-            sb.Append("config create ").Append(cf.RemoteName).Append(" ").Append(drv.Type);
+            sb.Append("config create ").Append(name).Append(" ").Append(drv.Type);
             foreach (var kv in vals)
             {
                 if (kv.Value == null || kv.Value.Length == 0) continue;
                 sb.Append(" ").Append(kv.Key).Append("=").Append(Rclone.Quote(kv.Value));
             }
-            string outText = Rclone.Run(sb.ToString(), 60000);
-            Log(outText.Trim());
-            InitRemote();
+            return sb.ToString();
         }
 
         private void StartConfig(string name)
