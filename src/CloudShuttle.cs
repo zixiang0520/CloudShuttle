@@ -351,6 +351,10 @@ namespace CloudShuttle
         private ToolStripStatusLabel lblStatus;
         private ToolStripProgressBar bar;
         private string remotePath = "";
+        private ComboBox cboLeft;
+        private TextBox txtLeftPath;
+        private string leftSource = "";
+        private string leftPath = "";
         private readonly List<Task2> tasks = new List<Task2>();
         private readonly object tLock = new object();
         private int active = 0;
@@ -390,6 +394,7 @@ namespace CloudShuttle
                 Btn("新建夹", 1018, 62, delegate { NewRemoteDir(); }),
                 Btn("同步", 1084, 56, delegate { DoSync(); }),
                 Btn("挂载", 1144, 56, delegate { DoMount(); }),
+                Btn("全部挂载", 1264, 66, delegate { MountAll(); }),
                 Btn("加速", 1204, 56, delegate { var ff = new FastForm(); ff.ShowDialog(this); Log(FastOpts.Summary()); }),
                 Btn("分享", 1264, 56, delegate { ShareLink(); }),
                 Btn("搜索", 1324, 56, delegate { DoSearch(); }),
@@ -418,6 +423,13 @@ namespace CloudShuttle
             };
 
             listLocal = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, AllowDrop = true, MultiSelect = true };
+            listLocal.DoubleClick += delegate
+            {
+                var it = Sel(listLocal);
+                if (it == null || !it.IsDir) return;
+                if (leftSource.Length == 0) { leftPath = it.Path; LoadLeft(); }
+                else { leftPath = leftPath.Length == 0 ? it.Name : leftPath.TrimEnd('/') + "/" + it.Name; LoadLeft(); }
+            };
             listLocal.Columns.Add("名称", 300); listLocal.Columns.Add("大小", 90); listLocal.Columns.Add("修改时间", 140);
             listLocal.DoubleClick += delegate { OpenLocal(); };
             listLocal.DragEnter += delegate (object s, DragEventArgs e) { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
@@ -449,7 +461,17 @@ namespace CloudShuttle
             };
             listRemote.KeyDown += delegate (object s, KeyEventArgs e) { if (e.KeyCode == Keys.Delete) DeleteRemote(); };
 
+            var leftTop = new Panel { Dock = DockStyle.Top, Height = 32 };
+            cboLeft = new ComboBox { Left = 6, Top = 4, Width = 150, DropDownStyle = ComboBoxStyle.DropDownList };
+            cboLeft.SelectedIndexChanged += delegate { SwitchLeft(); };
+            txtLeftPath = new TextBox { Left = 162, Top = 4, Width = 330 };
+            txtLeftPath.KeyDown += delegate (object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { leftPath = txtLeftPath.Text.Trim(); LoadLeft(); } };
+            var btnLeftUp = new Button { Text = "↑", Left = 498, Top = 3, Width = 28 };
+            btnLeftUp.Click += delegate { leftPath = LeftParent(leftPath); LoadLeft(); };
+            leftTop.Controls.AddRange(new Control[] { cboLeft, txtLeftPath, btnLeftUp });
+
             split.Panel1.Controls.Add(left);
+            split.Panel1.Controls.Add(leftTop);
             split.Panel2.Controls.Add(listRemote);
 
             var bottom = new SplitContainer { Dock = DockStyle.Bottom, Height = 230, Orientation = Orientation.Horizontal };
@@ -532,6 +554,15 @@ namespace CloudShuttle
                 return;
             }
             if (cboRemote.Items.Count > 0) cboRemote.SelectedIndex = 0;
+            if (cboLeft != null)
+            {
+                string cur = cboLeft.SelectedItem == null ? "本地" : cboLeft.SelectedItem.ToString();
+                cboLeft.Items.Clear();
+                cboLeft.Items.Add("本地磁盘");
+                foreach (var r in remotes) cboLeft.Items.Add(r + ":");
+                int idx = cboLeft.Items.IndexOf(cur);
+                cboLeft.SelectedIndex = idx >= 0 ? idx : 0;
+            }
             else { lblStatus.Text = "还没有账号，点状态栏「新建账号」"; Log("无远程账号，点击状态栏「新建账号」添加 WebDAV/S3/FTP/SFTP"); }
         }
 
@@ -658,21 +689,28 @@ namespace CloudShuttle
         private void UploadFiles(string[] files)
         {
             var name = CurRemoteName();
-            if (name == null) { Log("先选远程"); return; }
+            if (name == null) { Log("右边先选远程"); return; }
             string dst = CurRemoteFull();
+            if (leftSource.Length > 0 && files.Length == 1 && files[0].StartsWith(leftSource))
+            {
+                string src = files[0];
+                string baseName = src.Substring(src.LastIndexOf('/') + 1);
+                Enqueue("云到云 " + baseName,
+                    "copy " + Rclone.Quote(src) + " " + Rclone.Quote(dst.TrimEnd('/') + "/" + baseName)
+                    + " --progress --stats 1s" + FastOpts.Flags(), true);
+                return;
+            }
             foreach (var f in files)
             {
                 if (Directory.Exists(f))
                 {
-                    string baseName = Path.GetFileName(f.TrimEnd('\\', '/'));
-                    string target = dst.TrimEnd(':') + ":" + joinRemote(remotePath, baseName);
-                    Enqueue("上传目录 " + baseName, Rclone.Quote(f) + " " + Rclone.Quote(target) + " --transfers " + MaxParallel + " --progress --stats 1s" + FastOpts.Flags(), true);
+                    string baseName = Path.GetFileName(f.TrimEnd((char)92, (char)47));
+                    Enqueue("上传目录 " + baseName, Rclone.Quote(f) + " " + Rclone.Quote(dst.TrimEnd((char)58) + ":" + joinRemote(remotePath, baseName)) + " --progress --stats 1s" + FastOpts.Flags(), true);
                 }
                 else if (File.Exists(f))
                 {
                     string srcDir = Path.GetDirectoryName(f);
-                    string target = dst == "" ? name + ":" : dst;
-                    Enqueue("上传 " + Path.GetFileName(f), Rclone.Quote(srcDir) + " " + Rclone.Quote(target) + " --include " + Rclone.Quote(Path.GetFileName(f)) + " --progress --stats 1s" + FastOpts.Flags(), true);
+                    Enqueue("上传 " + Path.GetFileName(f), Rclone.Quote(srcDir) + " " + Rclone.Quote(dst) + " --include " + Rclone.Quote(Path.GetFileName(f)) + " --progress --stats 1s" + FastOpts.Flags(), true);
                 }
             }
         }
@@ -689,7 +727,9 @@ namespace CloudShuttle
             if (it == null) { Log("先选右侧文件"); return; }
             if (listRemote.SelectedItems.Count > 1)
             {
-                string dstDir = listLocal.Tag as string ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string dstDir = leftSource.Length == 0
+                    ? (listLocal.Tag as string ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))
+                    : CurLeftFull();
                 string src = CurRemoteFull();
                 Enqueue("下载 " + listRemote.SelectedItems.Count + " 项", Rclone.Quote(src) + " " + Rclone.Quote(dstDir) + " --progress --stats 1s" + FastOpts.Flags(), false);
                 return;
