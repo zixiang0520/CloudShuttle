@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -543,87 +544,53 @@ namespace CloudShuttle
     {
         public MountPlan Plan = new MountPlan();
 
-        private ComboBox cboMode, cboDrive, cboCache;
-        private CheckBox chkRo, chkAuto;
-        private TextBox txtSrc, txtPort;
-
         public MountForm(string remoteName, string remotePath)
         {
-            Text = "挂载云盘";
-            Width = 560; Height = 400;
+            Text = "挂载为磁盘";
+            Width = 460; Height = 250;
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false; MinimizeBox = false;
 
-            int y = 16;
-            Controls.Add(new Label { Text = "远程路径", Left = 16, Top = y + 3, Width = 80 });
-            txtSrc = new TextBox { Left = 100, Top = y, Width = 420, Text = remoteName + ":" + (remotePath ?? "") };
-            Controls.Add(txtSrc);
-            y += 36;
+            Controls.Add(new Label { Text = "网盘", Left = 16, Top = 18, Width = 60 });
+            Controls.Add(new TextBox { Left = 80, Top = 15, Width = 350, Text = remoteName + ":", ReadOnly = true });
 
-            Controls.Add(new Label { Text = "挂载方式", Left = 16, Top = y + 3, Width = 80 });
-            cboMode = new ComboBox { Left = 100, Top = y, Width = 420, DropDownStyle = ComboBoxStyle.DropDownList };
-            cboMode.Items.AddRange(new object[] {
-                "自动（装了 WinFsp 就挂盘符，没装就用 WebDAV）",
-                "WinFsp 虚拟盘（真正的盘符，需装 WinFsp 驱动）",
-                "WebDAV 网络驱动器（系统原生，net use 映射）",
-                "只读 HTTP 服务（浏览器/播放器直接访问）",
-                "FTP 服务（给其他软件当 FTP 用）",
-                "SFTP 服务（给其他软件当 SFTP 用）"
-            });
-            cboMode.SelectedIndex = 0;
-            Controls.Add(cboMode);
-            y += 36;
-
-            Controls.Add(new Label { Text = "盘符", Left = 16, Top = y + 3, Width = 80 });
-            cboDrive = new ComboBox { Left = 100, Top = y, Width = 100, DropDownStyle = ComboBoxStyle.DropDownList };
-            for (char c = 'D'; c <= 'Z'; c++) cboDrive.Items.Add(c + ":");
-            cboDrive.SelectedIndex = 3;
+            Controls.Add(new Label { Text = "盘符", Left = 16, Top = 58, Width = 60 });
+            var cboDrive = new ComboBox { Left = 80, Top = 55, Width = 90, DropDownStyle = ComboBoxStyle.DropDownList };
+            for (char c = (char)68; c <= (char)90; c++)
+            {
+                if (!DriveInfo.GetDrives().Any(x => x.Name.StartsWith(c + ":")))
+                    cboDrive.Items.Add(c + ":");
+            }
+            if (cboDrive.Items.Count > 0) cboDrive.SelectedIndex = 0;
             Controls.Add(cboDrive);
 
-            Controls.Add(new Label { Text = "缓存", Left = 220, Top = y + 3, Width = 40 });
-            cboCache = new ComboBox { Left = 262, Top = y, Width = 120, DropDownStyle = ComboBoxStyle.DropDownList };
-            cboCache.Items.AddRange(new object[] { "off", "minimal", "writes", "full" });
-            cboCache.SelectedIndex = 2;
-            Controls.Add(cboCache);
-            y += 36;
-
-            Controls.Add(new Label { Text = "端口", Left = 16, Top = y + 3, Width = 80 });
-            txtPort = new TextBox { Left = 100, Top = y, Width = 80, Text = "18080" };
-            Controls.Add(txtPort);
-            y += 40;
-
-            chkRo = new CheckBox { Text = "只读挂载", Left = 100, Top = y, Width = 160 };
-            chkAuto = new CheckBox { Text = "开机自动挂载", Left = 270, Top = y, Width = 160 };
-            chkAuto.Checked = true;
+            var chkRo = new CheckBox { Text = "只读", Left = 190, Top = 57, Width = 70 };
+            var chkAuto = new CheckBox { Text = "开机自动挂载", Left = 265, Top = 57, Width = 130, Checked = true };
             Controls.Add(chkRo); Controls.Add(chkAuto);
-            y += 40;
 
-            var hint = new Label
+            Controls.Add(new Label
             {
-                Left = 16, Top = y, Width = 510, Height = 44, ForeColor = Color.DimGray,
-                Text = "WinFsp 方式需要先装 WinFsp（github.com/winfsp/winfsp/releases 的 msi）。WebDAV 方式不需要任何驱动，Windows 原生支持。"
-            };
-            Controls.Add(hint);
+                Left = 16, Top = 92, Width = 420, Height = 40, ForeColor = Color.DimGray,
+                Text = "第一次挂载会自动装虚拟盘驱动（WinFsp，和 Air Explorer 自带的驱动同一原理），之后点一下就直接出盘符。"
+            });
 
-            var ok = new Button { Text = "开始挂载", Left = 330, Top = y + 56, Width = 90 };
+            var ok = new Button { Text = "挂载", Left = 260, Top = 160, Width = 90 };
             ok.Click += delegate
             {
-                Plan.Src = txtSrc.Text.Trim();
-                Plan.Mode = new string[] { "auto", "winfsp", "webdav", "http", "ftp", "sftp" }[cboMode.SelectedIndex];
+                Plan.Mode = "auto";
+                Plan.Src = remoteName + ":" + (remotePath ?? "");
                 Plan.Drive = cboDrive.Text;
-                Plan.Cache = cboCache.Text;
+                Plan.Cache = "writes";
                 Plan.ReadOnly = chkRo.Checked;
                 Plan.AutoStart = chkAuto.Checked;
-                int p; if (!int.TryParse(txtPort.Text.Trim(), out p)) p = 18080;
-                Plan.Port = p;
-                if (Plan.Src.Length == 0) { MessageBox.Show("远程路径不能为空"); return; }
+                Plan.Port = 18181;
                 DialogResult = DialogResult.OK;
                 Close();
             };
-            var cancel = new Button { Text = "取消", Left = 426, Top = y + 56, Width = 90, DialogResult = DialogResult.Cancel };
-            Controls.Add(ok); Controls.Add(cancel);
-            AcceptButton = ok; CancelButton = cancel;
+            var no = new Button { Text = "取消", Left = 356, Top = 160, Width = 76, DialogResult = DialogResult.Cancel };
+            Controls.Add(ok); Controls.Add(no);
+            AcceptButton = ok; CancelButton = no;
         }
     }
 }
@@ -640,6 +607,11 @@ namespace CloudShuttle
         public static int UploadConcurrency = 8;
         public static string BwLimit = "";
 
+        public static string Summary()
+        {
+            return "并发 " + Transfers + " · 分片 " + Streams + " · 阈值 " + Cutoff + " · 缓冲 " + Buffer;
+        }
+
         public static string Flags()
         {
             return " --transfers " + Transfers
@@ -651,36 +623,24 @@ namespace CloudShuttle
                  + " --s3-upload-concurrency " + UploadConcurrency
                  + " --drive-chunk-size " + Chunk
                  + " --onedrive-chunk-size " + Chunk
-                 + " --low-level-retries 10 --retries 3";
-        }
-
-        public static string Summary()
-        {
-            return "并发 " + Transfers + " · 分片线程 " + Streams + " · 分片 " + Cutoff
-                 + " · 缓冲 " + Buffer + " · 上传块 " + Chunk;
+                 + " --low-level-retries 10 --retries 3"
+                 + (BwLimit.Length > 0 ? " --bwlimit " + BwLimit : "");
         }
     }
+
+
 
     public class FastForm : Form
     {
         public FastForm()
         {
             Text = "传输加速";
-            Width = 460; Height = 340;
+            Width = 470; Height = 360;
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false; MinimizeBox = false;
 
             int y = 16;
-            Func<string, NumericUpDown, Label> row = delegate (string label, NumericUpDown num)
-            {
-                Controls.Add(new Label { Text = label, Left = 16, Top = y + 3, Width = 180 });
-                num.Left = 200; num.Top = y; num.Width = 90;
-                Controls.Add(num);
-                y += 34;
-                return null;
-            };
-
             var nT = new NumericUpDown { Minimum = 1, Maximum = 32, Value = FastOpts.Transfers };
             var nS = new NumericUpDown { Minimum = 1, Maximum = 32, Value = FastOpts.Streams };
             var nU = new NumericUpDown { Minimum = 1, Maximum = 32, Value = FastOpts.UploadConcurrency };
@@ -691,29 +651,17 @@ namespace CloudShuttle
             var cbCut = new ComboBox { Left = 200, Top = y, Width = 90, DropDownStyle = ComboBoxStyle.DropDownList };
             cbCut.Items.AddRange(new object[] { "16M", "32M", "64M", "128M" });
             cbCut.SelectedItem = FastOpts.Cutoff;
-            Controls.Add(new Label { Text = "分片阈值", Left = 16, Top = y + 3, Width = 180 });
-            Controls.Add(cbCut);
-            y += 34;
+            Controls.Add(new Label { Text = "分片阈值", Left = 16, Top = y + 3, Width = 180 }); Controls.Add(cbCut); y += 34;
 
-            var cbBw = new TextBox { Left = 200, Top = y, Width = 90, Text = FastOpts.BwLimit };
-            Controls.Add(new Label { Text = "限速（如 10M，空=不限）", Left = 16, Top = y + 3, Width = 180 });
-            Controls.Add(cbBw);
-            y += 34;
             var cbBuf = new ComboBox { Left = 200, Top = y, Width = 90, DropDownStyle = ComboBoxStyle.DropDownList };
             cbBuf.Items.AddRange(new object[] { "16M", "32M", "64M", "128M" });
             cbBuf.SelectedItem = FastOpts.Buffer;
-            Controls.Add(new Label { Text = "内存缓冲", Left = 16, Top = y + 3, Width = 180 });
-            Controls.Add(cbBuf);
-            y += 40;
+            Controls.Add(new Label { Text = "内存缓冲", Left = 16, Top = y + 3, Width = 180 }); Controls.Add(cbBuf); y += 34;
 
-            var hint = new Label
-            {
-                Left = 16, Top = y, Width = 420, Height = 40, ForeColor = Color.DimGray,
-                Text = "阈值以上的文件会切成多片并行下载/上传；并发越高越快，也越吃带宽和内存。"
-            };
-            Controls.Add(hint);
+            var tbBw = new TextBox { Left = 200, Top = y, Width = 90, Text = FastOpts.BwLimit };
+            Controls.Add(new Label { Text = "限速（10M，空=不限）", Left = 16, Top = y + 3, Width = 180 }); Controls.Add(tbBw); y += 40;
 
-            var ok = new Button { Text = "确定", Left = 240, Top = y + 48, Width = 80 };
+            var ok = new Button { Text = "确定", Left = 250, Top = y + 20, Width = 80 };
             ok.Click += delegate
             {
                 FastOpts.Transfers = (int)nT.Value;
@@ -722,11 +670,11 @@ namespace CloudShuttle
                 FastOpts.Cutoff = cbCut.Text;
                 FastOpts.Buffer = cbBuf.Text;
                 FastOpts.Chunk = cbCut.Text;
-                FastOpts.BwLimit = cbBw.Text.Trim();
+                FastOpts.BwLimit = tbBw.Text.Trim();
                 DialogResult = DialogResult.OK;
                 Close();
             };
-            var no = new Button { Text = "取消", Left = 330, Top = y + 48, Width = 80, DialogResult = DialogResult.Cancel };
+            var no = new Button { Text = "取消", Left = 340, Top = y + 20, Width = 80, DialogResult = DialogResult.Cancel };
             Controls.Add(ok); Controls.Add(no);
             AcceptButton = ok; CancelButton = no;
         }
