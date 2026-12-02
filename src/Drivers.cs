@@ -52,9 +52,7 @@ namespace CloudShuttle
                 Color = "#0078D4", Short = "OD", OAuth = true,
                 Hint = "微软 OneDrive，支持个人版与企业/学校版。授权时会弹出浏览器登录。"
             };
-            od.Fields.Add(new DriverField("drive_type", "账号类型 personal / business", "personal", false,
-                "个人版填 personal，企业或学校账号填 business；教育版填 business"));
-            od.Fields.Add(new DriverField("region", "区域 global / cn", "global", false, "世纪互联版填 cn"));
+            od.Extra["drive_type"] = "personal";
             All.Add(od);
 
             var gd = new Driver
@@ -566,6 +564,7 @@ namespace CloudShuttle
             Controls.Add(new Label { Text = "挂载方式", Left = 16, Top = y + 3, Width = 80 });
             cboMode = new ComboBox { Left = 100, Top = y, Width = 420, DropDownStyle = ComboBoxStyle.DropDownList };
             cboMode.Items.AddRange(new object[] {
+                "自动（装了 WinFsp 就挂盘符，没装就用 WebDAV）",
                 "WinFsp 虚拟盘（真正的盘符，需装 WinFsp 驱动）",
                 "WebDAV 网络驱动器（系统原生，net use 映射）",
                 "只读 HTTP 服务（浏览器/播放器直接访问）",
@@ -611,7 +610,7 @@ namespace CloudShuttle
             ok.Click += delegate
             {
                 Plan.Src = txtSrc.Text.Trim();
-                Plan.Mode = new string[] { "winfsp", "webdav", "http", "ftp", "sftp" }[cboMode.SelectedIndex];
+                Plan.Mode = new string[] { "auto", "winfsp", "webdav", "http", "ftp", "sftp" }[cboMode.SelectedIndex];
                 Plan.Drive = cboDrive.Text;
                 Plan.Cache = cboCache.Text;
                 Plan.ReadOnly = chkRo.Checked;
