@@ -1,61 +1,37 @@
-# AEClone
+# 云梭 CloudShuttle
 
-Air Explorer 风格的双栏云盘管理器（Windows / WinForms / .NET 8），底层用 rclone 做传输引擎。
+双栏云盘管理器：一个窗口里同时看本地磁盘和 30+ 种网盘，拖来拖去就传完了。
+
+## 下载
+
+[CloudShuttle.exe (v2.0.0, 单文件, 63MB)](https://github.com/zixiang0520/CloudShuttle/releases/download/v2.0.0/CloudShuttle.exe)
+
+再下载一个 [rclone.exe](https://rclone.org/downloads/)（Windows 64-bit），和 `CloudShuttle.exe` 放同一目录，双击即可。
 
 ## 功能
 
-| 模块 | 状态 |
-|---|---|
-| 双栏界面（左本地盘符树 + 右远程列表） | ✅ |
-| 账号管理对话框（WebDAV / S3 / FTP / SFTP / SMB / local / OAuth） | ✅ |
-| 上传 / 下载 / 多选批量 / 拖拽上传 | ✅ |
-| 远程目录导航、新建文件夹、删除 | ✅ |
-| 任务队列（3 并发）、进度刷新、单任务取消 | ✅ |
-| 同步（本地→远程 / 远程→本地 / 双向 bisync + dry-run） | ✅ |
-| 挂载为盘符（rclone mount + VFS 缓存） | ✅ |
-| 加密远程（crypt，AES-256 + 文件名混淆） | 🚧 |
-| 在线 ZIP 打包上传 / 解压 | 🚧 |
-| 文件搜索、共享链接 | 🚧 |
+| 类别 | 内容 |
+| --- | --- |
+| 驱动 | OneDrive、Google Drive、Dropbox、Box、pCloud、MEGA、Yandex Disk、SharePoint、Amazon S3、阿里云 OSS、腾讯云 COS、七牛 Kodo、Backblaze B2、Azure Blob、WebDAV、FTP、SFTP、SMB、本地目录 |
+| 挂载 | WinFsp 虚拟盘（真盘符）、WebDAV 网络驱动器（免驱动，`net use` 映射）、只读 HTTP、FTP 服务、SFTP 服务；支持开机自动挂载 |
+| 传输 | 8 并发 + 8 分片线程 + 64M 分片阈值 + 32M 缓冲；可调限速；队列暂停/继续/取消 |
+| 操作 | 双栏、拖放上传、复制粘贴、右键菜单、批量选中、重命名、删除、新建文件夹、属性、大小统计 |
+| 云端 | 分享链接（rclone link）、搜索、加密文件夹（crypt，文件名与内容都加密）、从 URL 上传 |
+| 自动化 | 定时同步（Windows 计划任务）、目录同步、双向 bisync、预演模式 |
 
-## 快速开始
+## 从源码构建
 
-### 方式一：直接跑单文件 EXE
+需要 .NET 8 SDK，在 Linux 上也能交叉编译出 Windows EXE：
 
-下载 `AEClone.exe`（约 63 MB，自包含 .NET 运行时，无需安装任何东西），放到任意目录。
-
-1. 从 https://rclone.org/downloads/ 下载 `rclone.exe`，放在与 `AEClone.exe` 同一目录；
-2. 双击 `AEClone.exe`；
-3. 点状态栏「新建账号」，选 WebDAV / S3 / FTP / SFTP 填参数，保存；
-4. 左栏选本地目录，右栏选远程目录，点「上传→」或直接拖文件进去。
-
-### 方式二：源码编译
-
-```powershell
-# 需要 .NET 8 SDK
-cd src
-dotnet publish -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-  -p:EnableCompressionInSingleFile=true -o ..\dist
+```bash
+DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 dotnet publish src/CloudShuttle.csproj \
+  -c Release -r win-x64 --self-contained true \
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+  -p:EnableCompressionInSingleFile=true -p:DebugType=none -o dist
 ```
 
-产物：`dist\AEClone.exe`。
+## 说明
 
-## 目录结构
+界面与交互参照 Air Explorer 的布局自行实现，底层全部通过 rclone 的 CLI 完成，所以 rclone 支持的 70+ 种后端都能接进来。
 
-```
-src/AEClone.cs        主程序（单文件，约 960 行）
-src/AEClone.csproj    .NET 8 WinForms 项目
-build/                PowerShell 构建脚本（旧，Add-Type 方式）
-docs/FEATURES.md      与 Air Explorer 的功能对照
-scripts/push.ps1      建仓库并推送
-```
-
-## 依赖
-
-- Windows 10/11 x64
-- `rclone.exe`（不进仓库，体积 68 MB，自行下载）
-- 单文件 EXE 自带 .NET 8 运行时；源码编译需要 .NET 8 SDK
-
-## 许可
-
-MIT
+MIT License.
