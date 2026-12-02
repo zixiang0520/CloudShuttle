@@ -1,0 +1,10 @@
+*.exe
+*.zip
+*.gz
+*.b64
+bin/
+obj/
+.vs/
+rclone.exe
+rclone.conf
+*.user
