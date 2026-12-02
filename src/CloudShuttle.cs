@@ -773,10 +773,8 @@ namespace CloudShuttle
             var p = mf.Plan;
             if (p.Mode == "auto")
             {
-                bool winfsp = File.Exists(@"C:\Program Files (x86)\WinFsp\bin\winfsp-x64.dll")
-                           || File.Exists(@"C:\Program Files\WinFsp\bin\winfsp-x64.dll");
-                p.Mode = winfsp ? "winfsp" : "webdav";
-                Log(winfsp ? "检测到 WinFsp，挂成盘符 " + p.Drive : "未装 WinFsp，用 WebDAV 网络驱动器挂 " + p.Drive);
+                p.Mode = EnsureWinFsp() ? "winfsp" : "webdav";
+                if (p.Mode == "webdav") Log("驱动装不上，改用 WebDAV 网络驱动器：" + p.Drive);
             }
             if (p.Mode == "winfsp")
             {
