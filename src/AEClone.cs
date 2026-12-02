@@ -8,7 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using System.Web.Script.Serialization;
+using System.Text.Json;
 
 namespace AEClone
 {
@@ -101,26 +101,29 @@ namespace AEClone
         {
             var list = new List<RItem>();
             string json = Run("lsf " + Quote(path) + " --json --max-depth 1", 60000);
-            var ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-            foreach (var raw in json.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var raw in json.Split(new[] { (char)10 }, StringSplitOptions.RemoveEmptyEntries))
             {
                 var t = raw.Trim();
                 if (!t.StartsWith("{")) continue;
                 try
                 {
-                    var d = ser.Deserialize<Dictionary<string, object>>(t);
-                    var it = new RItem();
-                    it.Path = d.ContainsKey("Path") ? Convert.ToString(d["Path"]) : "";
-                    it.Name = d.ContainsKey("Name") ? Convert.ToString(d["Name"]) : it.Path;
-                    it.IsDir = d.ContainsKey("IsDir") && Convert.ToBoolean(d["IsDir"]);
-                    long sz = 0; if (d.ContainsKey("Size")) long.TryParse(Convert.ToString(d["Size"]), out sz);
-                    it.Size = sz;
-                    if (d.ContainsKey("ModTime"))
+                    using (var doc = JsonDocument.Parse(t))
                     {
-                        DateTime dt;
-                        if (DateTime.TryParse(Convert.ToString(d["ModTime"]), out dt)) it.ModTime = dt;
+                        var r = doc.RootElement;
+                        var it = new RItem();
+                        JsonElement v;
+                        if (r.TryGetProperty("Path", out v)) it.Path = v.GetString();
+                        if (r.TryGetProperty("Name", out v)) it.Name = v.GetString();
+                        if (it.Name == null || it.Name.Length == 0) it.Name = it.Path;
+                        if (r.TryGetProperty("IsDir", out v) && v.ValueKind == JsonValueKind.True) it.IsDir = true;
+                        if (r.TryGetProperty("Size", out v)) { long sz; if (v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out sz)) it.Size = sz; }
+                        if (r.TryGetProperty("ModTime", out v) && v.ValueKind == JsonValueKind.String)
+                        {
+                            DateTime dt;
+                            if (DateTime.TryParse(v.GetString(), out dt)) it.ModTime = dt;
+                        }
+                        if (it.Name != null && it.Name.Length > 0) list.Add(it);
                     }
-                    if (!string.IsNullOrEmpty(it.Name)) list.Add(it);
                 }
                 catch { }
             }

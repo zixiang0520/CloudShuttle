@@ -1,10 +1,7 @@
-*.exe
-*.zip
-*.gz
-*.b64
 bin/
 obj/
-.vs/
-rclone.exe
-rclone.conf
+dist/
 *.user
+*.suo
+.vs/
+node_modules/

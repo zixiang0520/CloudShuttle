@@ -1,92 +1,61 @@
 # AEClone
 
-> 双栏云盘管理器，Air Explorer 风格。WinForms + rclone 引擎，单文件编译，零第三方 DLL 依赖。
+Air Explorer 风格的双栏云盘管理器（Windows / WinForms / .NET 8），底层用 rclone 做传输引擎。
 
-![status](https://img.shields.io/badge/status-v0.1%20alpha-orange) ![platform](https://img.shields.io/badge/platform-Windows%207%2B-blue) ![net](https://img.shields.io/badge/.NET-Framework%204.8-purple)
-
-## 它是什么
-
-一个**左本地 / 右云端**的双栏文件管理器。界面层 100% 自写 C#（WinForms），传输层调用 [rclone](https://rclone.org/)，因此原生支持 **70+ 云存储**：
-
-WebDAV · FTP · SFTP · S3 / 兼容 S3（阿里云 OSS、腾讯 COS、MinIO、Wasabi、B2）· OneDrive · Google Drive · Dropbox · MEGA · pCloud · Box · Azure Blob · Google Cloud Storage · 115 / 阿里云盘 / 百度网盘 · SMB · HDFS · OpenStack Swift …
-
-## 功能状态
+## 功能
 
 | 模块 | 状态 |
 |---|---|
-| 双栏浏览（本地盘符树 + 远程列表） | ✅ v0.1 |
-| 上传 / 下载（队列 + 进度） | ✅ v0.1 |
-| 删除 / 刷新 / 路径跳转 | ✅ v0.1 |
-| 拖拽上传 | ✅ v0.1 |
-| 账号管理对话框（写 rclone.conf） | 🚧 v0.2 |
-| 同步（单向镜像 / 双向合并 / 定时） | 🚧 v0.2 |
-| 挂载成盘符（rclone mount + WinFsp） | 🚧 v0.3 |
-| 加密上传（crypt，AES-256 + 文件名混淆） | 🚧 v0.3 |
-| ZIP 上传 / 在线解压 | 🚧 v0.3 |
-| 跨云搜索 | 🚧 v0.4 |
-| 分享链接 | 🚧 v0.4 |
-| 文件比较 / 任务日志导出 | 🚧 v0.4 |
+| 双栏界面（左本地盘符树 + 右远程列表） | ✅ |
+| 账号管理对话框（WebDAV / S3 / FTP / SFTP / SMB / local / OAuth） | ✅ |
+| 上传 / 下载 / 多选批量 / 拖拽上传 | ✅ |
+| 远程目录导航、新建文件夹、删除 | ✅ |
+| 任务队列（3 并发）、进度刷新、单任务取消 | ✅ |
+| 同步（本地→远程 / 远程→本地 / 双向 bisync + dry-run） | ✅ |
+| 挂载为盘符（rclone mount + VFS 缓存） | ✅ |
+| 加密远程（crypt，AES-256 + 文件名混淆） | 🚧 |
+| 在线 ZIP 打包上传 / 解压 | 🚧 |
+| 文件搜索、共享链接 | 🚧 |
 
 ## 快速开始
 
-### 1. 准备 rclone
+### 方式一：直接跑单文件 EXE
 
-把 `rclone.exe` 放到 `AEClone.exe` 同目录（或加入 `PATH`）：
+下载 `AEClone.exe`（约 63 MB，自包含 .NET 运行时，无需安装任何东西），放到任意目录。
 
-```powershell
-# 国内可用 gh-proxy 镜像
-Invoke-WebRequest "https://gh-proxy.com/https://github.com/rclone/rclone/releases/download/v1.71.1/rclone-v1.71.1-windows-amd64.zip" -OutFile rclone.zip
-Expand-Archive rclone.zip -DestinationPath .
-Copy-Item .\rclone-*\rclone.exe .
-```
+1. 从 https://rclone.org/downloads/ 下载 `rclone.exe`，放在与 `AEClone.exe` 同一目录；
+2. 双击 `AEClone.exe`；
+3. 点状态栏「新建账号」，选 WebDAV / S3 / FTP / SFTP 填参数，保存；
+4. 左栏选本地目录，右栏选远程目录，点「上传→」或直接拖文件进去。
 
-### 2. 编译
+### 方式二：源码编译
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File build\build.ps1
-# 产物: dist\AEClone.exe
+# 需要 .NET 8 SDK
+cd src
+dotnet publish -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:EnableCompressionInSingleFile=true -o ..\dist
 ```
 
-### 3. 配置账号
+产物：`dist\AEClone.exe`。
 
-```powershell
-.\rclone.exe config
-```
-
-或等 v0.2 的图形化账号管理。
-
-### 4. 运行
+## 目录结构
 
 ```
-dist\AEClone.exe
+src/AEClone.cs        主程序（单文件，约 960 行）
+src/AEClone.csproj    .NET 8 WinForms 项目
+build/                PowerShell 构建脚本（旧，Add-Type 方式）
+docs/FEATURES.md      与 Air Explorer 的功能对照
+scripts/push.ps1      建仓库并推送
 ```
 
-## 架构
+## 依赖
 
-```
-src/AEClone.cs          单文件 UI + 引擎封装
-  ├─ Rclone.cs          进程封装 / lsf --json 解析 / 路径规则
-  └─ MainForm           双栏 + 队列 + 日志
-build/build.ps1         Add-Type 编译（无需 Visual Studio）
-build/publish.ps1       下载 rclone + 编译 + 打包 zip
-docs/FEATURES.md        与 Air Explorer 的功能对照表
-```
+- Windows 10/11 x64
+- `rclone.exe`（不进仓库，体积 68 MB，自行下载）
+- 单文件 EXE 自带 .NET 8 运行时；源码编译需要 .NET 8 SDK
 
-界面与引擎解耦：`Rclone.Ls()` 返回结构化的 `RItem`，换任何后端（自写 WebDAV/S3 客户端、命令行工具）都不影响 UI。
-
-## 为什么用 rclone 做引擎
-
-Air Explorer 的核心价值是「一个界面挂所有云」，协议适配本身没有技术护城河。rclone 已经把 70+ 协议的鉴权、分块上传、断点续传、限流全部做完了，自己重写一遍只会更差。AEClone 做的是它缺的那一半：**好用的 Windows 双栏界面**。
-
-## 开发
-
-```powershell
-# 改完 src/AEClone.cs 直接重编
-powershell -ExecutionPolicy Bypass -File build\build.ps1
-```
-
-无需 Visual Studio / MSBuild，只用系统自带的 .NET Framework 编译器。
-
-## License
+## 许可
 
 MIT
